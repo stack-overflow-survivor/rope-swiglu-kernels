@@ -1,0 +1,81 @@
+<svg viewBox="0 0 1000 640" xmlns="http://www.w3.org/2000/svg" role="img" font-family="'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Where RoPE, RMSNorm, and SwiGLU sit inside a LLaMA-style transformer block</title>
+  <desc>Block diagram of one transformer layer: RMSNorm before attention, RoPE applied to Q and K, RMSNorm before the MLP, and SwiGLU as the MLP's gated activation. Each of the three custom kernels is highlighted where it fits in the pipeline.</desc>
+
+  <rect x="0" y="0" width="1000" height="640" fill="#0d1117"/>
+
+  <text x="500" y="40" text-anchor="middle" fill="#e6edf3" font-size="22" font-weight="600">One Transformer Block: Where Each Kernel Fits</text>
+  <text x="500" y="64" text-anchor="middle" fill="#8b949e" font-size="13">LLaMA / Mistral / Qwen-style layer -- three fused kernels replace ~15 separate PyTorch ops</text>
+
+  <!-- pipeline column -->
+  <g font-size="13">
+    <!-- input -->
+    <rect x="380" y="95" width="240" height="36" rx="6" fill="#30363d"/>
+    <text x="500" y="118" text-anchor="middle" fill="#e6edf3">hidden_states (residual stream)</text>
+
+    <line x1="500" y1="131" x2="500" y2="155" stroke="#30363d" stroke-width="2"/>
+
+    <!-- RMSNorm 1 -->
+    <rect x="360" y="155" width="280" height="40" rx="6" fill="#1f6feb" opacity="0.9"/>
+    <text x="500" y="180" text-anchor="middle" fill="#fff" font-weight="600">RMSNorm (kernel 1)</text>
+
+    <line x1="500" y1="195" x2="500" y2="219" stroke="#30363d" stroke-width="2"/>
+
+    <!-- QKV proj -->
+    <rect x="360" y="219" width="280" height="40" rx="6" fill="#30363d"/>
+    <text x="500" y="244" text-anchor="middle" fill="#c9d1d9">Q, K, V projections (GEMM)</text>
+
+    <line x1="500" y1="259" x2="500" y2="283" stroke="#30363d" stroke-width="2"/>
+
+    <!-- RoPE -->
+    <rect x="360" y="283" width="280" height="40" rx="6" fill="#238636" opacity="0.9"/>
+    <text x="500" y="308" text-anchor="middle" fill="#fff" font-weight="600">RoPE on Q, K (kernel 2)</text>
+
+    <line x1="500" y1="323" x2="500" y2="347" stroke="#30363d" stroke-width="2"/>
+
+    <!-- attention -->
+    <rect x="360" y="347" width="280" height="40" rx="6" fill="#30363d"/>
+    <text x="500" y="372" text-anchor="middle" fill="#c9d1d9">Attention + output projection</text>
+
+    <line x1="500" y1="387" x2="500" y2="411" stroke="#30363d" stroke-width="2"/>
+
+    <!-- residual add 1 -->
+    <rect x="400" y="411" width="200" height="34" rx="6" fill="#21262d" stroke="#30363d"/>
+    <text x="500" y="433" text-anchor="middle" fill="#8b949e" font-size="12">+ residual</text>
+
+    <line x1="500" y1="445" x2="500" y2="469" stroke="#30363d" stroke-width="2"/>
+
+    <!-- RMSNorm 2 -->
+    <rect x="360" y="469" width="280" height="40" rx="6" fill="#1f6feb" opacity="0.9"/>
+    <text x="500" y="494" text-anchor="middle" fill="#fff" font-weight="600">RMSNorm (kernel 1, reused)</text>
+
+    <line x1="500" y1="509" x2="500" y2="533" stroke="#30363d" stroke-width="2"/>
+
+    <!-- gate/up proj -->
+    <rect x="360" y="533" width="280" height="40" rx="6" fill="#30363d"/>
+    <text x="500" y="558" text-anchor="middle" fill="#c9d1d9">gate_proj / up_proj (GEMM)</text>
+
+    <line x1="500" y1="573" x2="500" y2="597" stroke="#30363d" stroke-width="2"/>
+
+    <!-- SwiGLU -->
+    <rect x="360" y="597" width="280" height="34" rx="6" fill="#9e6a03" opacity="0.9"/>
+    <text x="500" y="619" text-anchor="middle" fill="#fff" font-weight="600" font-size="13">SwiGLU activation (kernel 3) → down_proj</text>
+  </g>
+
+  <!-- side legend / kernel callouts -->
+  <g transform="translate(700,155)" font-size="12">
+    <rect x="0" y="0" width="14" height="14" fill="#1f6feb" opacity="0.9"/>
+    <text x="20" y="11" fill="#c9d1d9">rmsnorm.cu — one-pass reduce + scale</text>
+
+    <rect x="0" y="128" width="14" height="14" fill="#238636" opacity="0.9"/>
+    <text x="20" y="139" fill="#c9d1d9">rope.cu — fused rotate-half, Q+K</text>
+    <text x="20" y="156" fill="#6e7681" font-size="11">shared cos/sin cache, no</text>
+    <text x="20" y="170" fill="#6e7681" font-size="11">materialized rotate_half tensor</text>
+
+    <rect x="0" y="442" width="14" height="14" fill="#9e6a03" opacity="0.9"/>
+    <text x="20" y="453" fill="#c9d1d9">swiglu.cu — silu(gate)·up,</text>
+    <text x="20" y="470" fill="#6e7681" font-size="11">one kernel instead of 3 ops</text>
+  </g>
+
+  <text x="500" y="640" text-anchor="middle" fill="#6e7681" font-size="11" transform="translate(0,-8)">Gray boxes are ordinary GEMMs / additions — out of scope for this repo, shown for context</text>
+</svg>
